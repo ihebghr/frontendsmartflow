@@ -6,6 +6,10 @@ import {
 import { api, exportToCsv } from '../services/api';
 import InvoiceModal from '../components/InvoiceModal';
 import AiReportModal from '../components/AiReportModal';
+import AnalyticsSourceSelector, {
+  getSavedAnalyticsSource,
+  saveAnalyticsSource,
+} from '../components/AnalyticsSourceSelector';
 import {
   Sparkles,
   ArrowUpRight,
@@ -21,8 +25,18 @@ import {
   FileText,
 } from 'lucide-react';
 
-// Calm, restrained neutral-slate palette for charts
-const CHART_COLORS = ['#111827', '#374151', '#6b7280', '#9ca3af', '#d1d5db', '#4b5563'];
+// Clean, harmonious chart colors on top of the minimal white UI
+const CATEGORY_COLORS = ['#4f46e5', '#10b981', '#0ea5e9', '#f59e0b', '#8b5cf6', '#ec4899', '#14b8a6'];
+const PRODUCT_COLORS = ['#4f46e5', '#0ea5e9', '#10b981', '#8b5cf6', '#f59e0b', '#ec4899', '#14b8a6'];
+
+const KPI_ICON_STYLES: Record<string, { bg: string; color: string }> = {
+  primary: { bg: '#eef2ff', color: '#4f46e5' },
+  success: { bg: '#ecfdf5', color: '#059669' },
+  info: { bg: '#e0f2fe', color: '#0284c7' },
+  purple: { bg: '#f5f3ff', color: '#7c3aed' },
+  warning: { bg: '#fffbeb', color: '#d97706' },
+  danger: { bg: '#fef2f2', color: '#dc2626' },
+};
 
 const formatCurrency = (v: number) =>
   new Intl.NumberFormat('fr-TN', { style: 'currency', currency: 'TND', maximumFractionDigits: 0 }).format(v);
@@ -60,7 +74,9 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 export default function DashboardPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [sourceError, setSourceError] = useState<string | null>(null);
   const [period, setPeriod] = useState<'day' | 'week' | 'month'>('month');
+  const [analyticsSource, setAnalyticsSource] = useState<string>(() => getSavedAnalyticsSource());
 
   const [selectedSaleForInvoice, setSelectedSaleForInvoice] = useState<any>(null);
   const [aiReportModalOpen, setAiReportModalOpen] = useState(false);
@@ -68,34 +84,42 @@ export default function DashboardPage() {
   const [aiReportLoading, setAiReportLoading] = useState(false);
 
   useEffect(() => {
-    loadDashboard();
-  }, []);
+    loadDashboard(analyticsSource);
+  }, [analyticsSource]);
 
   useEffect(() => {
-    if (data) loadPeriodData();
+    if (data && !sourceError) loadPeriodData(analyticsSource);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [period]);
 
-  const loadDashboard = async () => {
+  const loadDashboard = async (src = analyticsSource) => {
+    setLoading(true);
+    setSourceError(null);
     try {
-      const result = await api.getDashboard();
+      const result = await api.getDashboard(src);
       setData(result);
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      setSourceError(err.message || 'Impossible de charger les analyses pour cette source.');
     } finally {
       setLoading(false);
     }
   };
 
-  const loadPeriodData = async () => {
-    const periodData = await api.getSalesByPeriod(period);
-    setData((d: any) => ({ ...d, salesByPeriod: periodData }));
+  const loadPeriodData = async (src = analyticsSource) => {
+    try {
+      const periodData = await api.getSalesByPeriod(period, src);
+      setData((d: any) => ({ ...d, salesByPeriod: periodData }));
+    } catch {
+      // keep previous chart data
+    }
   };
 
   const handleGenerateAiReport = async () => {
     setAiReportModalOpen(true);
     setAiReportLoading(true);
     try {
-      const res = await api.getExecutiveAiSummary();
+      const res = await api.getExecutiveAiSummary(analyticsSource);
       setAiReport(res.answer);
     } catch (err: any) {
       setAiReport("Erreur lors de la génération de l'audit: " + (err.message || 'Serveur indisponible'));
@@ -144,13 +168,13 @@ export default function DashboardPage() {
       label: 'Ventes totales',
       value: kpis.totalSales?.toLocaleString() || '0',
       Icon: ShoppingBag,
-      type: 'primary',
+      type: 'purple',
     },
     {
       label: 'Catalogue',
       value: `${kpis.totalProducts || 0} prod. / ${kpis.totalClients || 0} clients`,
       Icon: Package,
-      type: 'primary',
+      type: 'warning',
     },
     {
       label: 'Alertes stock',
@@ -166,9 +190,18 @@ export default function DashboardPage() {
       <div className="page-header">
         <div>
           <h2>Tableau de bord</h2>
-          <p>Vue d'ensemble des ventes, marges et niveaux de stock</p>
+          <p>
+            {data?.source?.label
+              ? `Source active : ${data.source.label}`
+              : "Vue d'ensemble des ventes, marges et niveaux de stock"}
+          </p>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <AnalyticsSourceSelector
+            value={analyticsSource}
+            onChange={(next) => setAnalyticsSource(next)}
+            disabled={loading}
+          />
           <button
             id="btn-generate-ai-audit"
             className="btn btn-primary btn-sm"
@@ -179,7 +212,7 @@ export default function DashboardPage() {
           </button>
           <button
             className="btn btn-secondary btn-sm"
-            onClick={loadDashboard}
+            onClick={() => loadDashboard(analyticsSource)}
             title="Actualiser"
           >
             <RefreshCw style={{ width: 14, height: 14 }} />
@@ -188,14 +221,30 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      {sourceError && (
+        <div className="alert alert-danger" style={{ justifyContent: 'space-between', marginBottom: 18 }}>
+          <span>{sourceError}</span>
+          <button
+            className="btn btn-secondary btn-sm"
+            onClick={() => {
+              saveAnalyticsSource('internal');
+              setAnalyticsSource('internal');
+            }}
+          >
+            Revenir à la Base Interne
+          </button>
+        </div>
+      )}
+
       <div className="page-content">
         {/* KPI Cards */}
         <div className="kpi-grid">
           {kpiCards.map((kpi, i) => {
             const Icon = kpi.Icon;
+            const iconStyle = KPI_ICON_STYLES[kpi.type] || KPI_ICON_STYLES.primary;
             return (
               <div key={i} className={`kpi-card ${kpi.type}`}>
-                <div className="kpi-icon">
+                <div className="kpi-icon" style={{ background: iconStyle.bg, color: iconStyle.color }}>
                   <Icon style={{ width: 17, height: 17 }} />
                 </div>
                 <div className="kpi-value">{kpi.value}</div>
@@ -238,8 +287,8 @@ export default function DashboardPage() {
               <AreaChart data={data?.salesByPeriod || []} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#111827" stopOpacity={0.14} />
-                    <stop offset="95%" stopColor="#111827" stopOpacity={0.0} />
+                    <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.28} />
+                    <stop offset="95%" stopColor="#4f46e5" stopOpacity={0.01} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" vertical={false} />
@@ -250,11 +299,11 @@ export default function DashboardPage() {
                   type="monotone"
                   dataKey="revenue"
                   name="CA"
-                  stroke="#111827"
-                  strokeWidth={2}
+                  stroke="#4f46e5"
+                  strokeWidth={2.5}
                   fill="url(#colorRevenue)"
-                  dot={{ fill: '#111827', r: 3 }}
-                  activeDot={{ fill: '#111827', r: 5 }}
+                  dot={{ fill: '#4f46e5', r: 3.5 }}
+                  activeDot={{ fill: '#4f46e5', r: 6 }}
                 />
               </AreaChart>
             </ResponsiveContainer>
@@ -277,7 +326,7 @@ export default function DashboardPage() {
                   nameKey="name"
                 >
                   {(data?.salesByCategory || []).map((_: any, index: number) => (
-                    <Cell key={index} fill={CHART_COLORS[index % CHART_COLORS.length]} stroke="#ffffff" strokeWidth={2} />
+                    <Cell key={index} fill={CATEGORY_COLORS[index % CATEGORY_COLORS.length]} stroke="#ffffff" strokeWidth={2} />
                   ))}
                 </Pie>
                 <Tooltip content={<CustomTooltip />} />
@@ -306,7 +355,11 @@ export default function DashboardPage() {
                 <XAxis dataKey="name" tick={{ fill: '#6b7280', fontSize: 11 }} axisLine={false} tickLine={false} />
                 <YAxis tick={{ fill: '#6b7280', fontSize: 12 }} axisLine={false} tickLine={false} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
                 <Tooltip content={<CustomTooltip />} />
-                <Bar dataKey="CA" fill="#1f2937" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="CA" radius={[6, 6, 0, 0]} maxBarSize={54}>
+                  {(data?.topProducts || []).map((_: any, index: number) => (
+                    <Cell key={index} fill={PRODUCT_COLORS[index % PRODUCT_COLORS.length]} />
+                  ))}
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>

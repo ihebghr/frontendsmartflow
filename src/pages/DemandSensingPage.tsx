@@ -4,6 +4,10 @@ import {
 } from 'recharts';
 import { api } from '../services/api';
 import toast, { Toaster } from 'react-hot-toast';
+import AnalyticsSourceSelector, {
+  getSavedAnalyticsSource,
+  saveAnalyticsSource,
+} from '../components/AnalyticsSourceSelector';
 
 export interface DemandProduct {
   productId: number;
@@ -44,6 +48,8 @@ export interface DemandData {
 export default function DemandSensingPage() {
   const [data, setData] = useState<DemandData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sourceError, setSourceError] = useState<string | null>(null);
+  const [analyticsSource, setAnalyticsSource] = useState<string>(() => getSavedAnalyticsSource());
   const [search, setSearch] = useState('');
   const [filterRisk, setFilterRisk] = useState<string>('ALL');
 
@@ -62,9 +68,10 @@ export default function DemandSensingPage() {
   const [applyingRestock, setApplyingRestock] = useState(false);
 
   useEffect(() => {
-    loadDemandData();
+    loadDemandData(analyticsSource);
     loadSuppliers();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [analyticsSource]);
 
   const loadSuppliers = async () => {
     try {
@@ -75,13 +82,16 @@ export default function DemandSensingPage() {
     }
   };
 
-  const loadDemandData = async () => {
+  const loadDemandData = async (src = analyticsSource) => {
     setLoading(true);
+    setSourceError(null);
     try {
-      const res = await api.getDemandSensing();
+      const res = await api.getDemandSensing(src);
       setData(res);
     } catch (err: any) {
-      toast.error('Erreur chargement Demand Sensing: ' + (err.message || ''));
+      const msg = err.message || 'Erreur chargement Demand Sensing';
+      setSourceError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -275,16 +285,38 @@ export default function DemandSensingPage() {
           </p>
         </div>
 
-        <button
-          className="btn btn-primary"
-          onClick={loadDemandData}
-          disabled={loading}
-          style={{ display: 'flex', alignItems: 'center', gap: 8 }}
-        >
-          <span>🔄</span>
-          <span>{loading ? 'Calcul en cours...' : 'Recalculer les Prévisions'}</span>
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <AnalyticsSourceSelector
+            value={analyticsSource}
+            onChange={(next) => setAnalyticsSource(next)}
+            disabled={loading}
+          />
+          <button
+            className="btn btn-primary btn-sm"
+            onClick={() => loadDemandData(analyticsSource)}
+            disabled={loading}
+            style={{ display: 'flex', alignItems: 'center', gap: 8 }}
+          >
+            <span>🔄</span>
+            <span>{loading ? 'Calcul en cours...' : 'Recalculer'}</span>
+          </button>
+        </div>
       </div>
+
+      {sourceError && (
+        <div className="alert alert-danger" style={{ justifyContent: 'space-between', marginBottom: 18 }}>
+          <span>{sourceError}</span>
+          <button
+            className="btn btn-secondary btn-sm"
+            onClick={() => {
+              saveAnalyticsSource('internal');
+              setAnalyticsSource('internal');
+            }}
+          >
+            Revenir à la Base Interne
+          </button>
+        </div>
+      )}
 
       {/* KPI Cards */}
       <div className="kpi-grid">
@@ -372,9 +404,9 @@ export default function DemandSensingPage() {
                 contentStyle={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--text-primary)', boxShadow: 'var(--shadow-md)' }}
               />
               <Legend wrapperStyle={{ paddingTop: 10 }} />
-              <Bar dataKey="stock" name="Stock Actuel" fill="#09090b" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="prev30j" name="Demande Prévue (30j)" fill="#71717a" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="reassort" name="Réassort Suggéré" fill="var(--accent-warning)" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="stock" name="Stock Actuel" fill="#4f46e5" radius={[5, 5, 0, 0]} />
+              <Bar dataKey="prev30j" name="Demande Prévue (30j)" fill="#0ea5e9" radius={[5, 5, 0, 0]} />
+              <Bar dataKey="reassort" name="Réassort Suggéré" fill="#f59e0b" radius={[5, 5, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

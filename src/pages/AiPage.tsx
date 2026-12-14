@@ -4,6 +4,7 @@ import { api } from '../services/api';
 import toast, { Toaster } from 'react-hot-toast';
 import { DynamicAiChart, AnalyticsVisualization, KpiCard } from '../components/DynamicAiChart';
 import { ShieldCheck } from 'lucide-react';
+import AnalyticsSourceSelector, { getSavedAnalyticsSource } from '../components/AnalyticsSourceSelector';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -28,6 +29,13 @@ const SUGGESTED_QUESTIONS = [
 
 export default function AiPage() {
   const [activeTab, setActiveTab] = useState<'chat' | 'reminder' | 'quoteQuick' | 'audit'>('chat');
+  const [analyticsSource, setAnalyticsSource] = useState<string>(() => getSavedAnalyticsSource());
+  const [sourceLabel, setSourceLabel] = useState<string>(() => {
+    const saved = getSavedAnalyticsSource();
+    if (saved === 'internal') return 'Base Interne uniquement';
+    if (saved.startsWith('external:')) return 'Base Cloud / Azure en direct';
+    return 'Toutes les sources (Interne + Cloud)';
+  });
 
   // Chat State
   const [messages, setMessages] = useState<Message[]>([
@@ -98,7 +106,7 @@ export default function AiPage() {
     const history = messages.map((m) => ({ role: m.role, content: m.content }));
 
     try {
-      const result = await api.askAi(q, history);
+      const result = await api.askAi(q, history, analyticsSource);
       const assistantMsg: Message = {
         role: 'assistant',
         content: result.answer,
@@ -207,15 +215,23 @@ export default function AiPage() {
           </p>
         </div>
 
-        {/* Quick shortcut to full Demand Sensing page */}
-        <div style={{ display: 'flex', gap: 10 }}>
+        {/* Quick shortcut + Analytics Source Switcher */}
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <AnalyticsSourceSelector
+            value={analyticsSource}
+            onChange={(next, label) => {
+              setAnalyticsSource(next);
+              setSourceLabel(label);
+            }}
+            disabled={loading}
+          />
           <Link to="/demand-sensing" className="btn btn-secondary btn-sm" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <span>📈</span>
-            <span>Module Demand Sensing</span>
+            <span>Prévisions</span>
           </Link>
           <Link to="/quotes" className="btn btn-secondary btn-sm" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <span>📑</span>
-            <span>Gestion des Devis</span>
+            <span>Devis</span>
           </Link>
         </div>
       </div>
@@ -264,11 +280,11 @@ export default function AiPage() {
 
       {/* TAB 1: Conversational Chat */}
       {activeTab === 'chat' && (
-        <div className="card" style={{ padding: 0, display: 'flex', flexDirection: 'column', height: 'calc(100vh - 220px)', overflow: 'hidden' }}>
+        <div className="card" style={{ padding: 0, display: 'flex', flexDirection: 'column', height: 'calc(100vh - 185px)', minHeight: 540, overflow: 'hidden' }}>
           <div style={{ padding: '12px 20px', borderBottom: '1px solid var(--border-light)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: 13, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 8 }}>
               <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10b981' }} />
-              Modèle IA Groq connecté aux données PostgreSQL de l'ERP
+              Source analysée par le Copilote IA : <strong>{sourceLabel}</strong>
             </span>
             <button className="btn btn-ghost btn-sm" onClick={clearChat} title="Effacer la conversation">
               🗑️ Effacer
@@ -290,7 +306,8 @@ export default function AiPage() {
                 <div
                   className={`chat-bubble ${msg.role}`}
                   style={{
-                    maxWidth: msg.role === 'assistant' ? (msg.visualization || msg.generatedSql ? '92%' : '82%') : '65%',
+                    maxWidth: msg.role === 'assistant' ? (msg.visualization || msg.generatedSql ? '98%' : '82%') : '65%',
+                    width: msg.role === 'assistant' && (msg.visualization || msg.generatedSql) ? '98%' : undefined,
                     lineHeight: 1.6,
                     whiteSpace: 'normal',
                   }}

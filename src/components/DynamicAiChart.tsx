@@ -115,19 +115,31 @@ export const DynamicAiChart: React.FC<DynamicAiChartProps> = ({
     return stringKey || Object.keys(firstRow)[0];
   }, [hasData, visualization?.xAxisKey, processedData]);
 
-  // Find all numeric columns for series
+  // Find all numeric columns for series (defensively supports both {key, label} and {dataKey, name})
   const series = useMemo(() => {
     if (!hasData) return [];
-    if (visualization?.series && visualization.series.length > 0) {
-      return visualization.series;
-    }
     const firstRow = processedData[0];
+    if (visualization?.series && visualization.series.length > 0) {
+      const normalized = visualization.series
+        .map((s: any, i: number) => {
+          const k = s.key || s.dataKey;
+          const lbl = s.label || s.name || k;
+          return k && k in firstRow
+            ? {
+                key: k,
+                label: lbl,
+                color: s.color && s.color !== '#111827' ? s.color : DEFAULT_PALETTE[i % DEFAULT_PALETTE.length],
+              }
+            : null;
+        })
+        .filter(Boolean) as ChartSeries[];
+      if (normalized.length > 0) return normalized;
+    }
     const numericKeys = Object.keys(firstRow).filter(
       (k) => k !== xAxisKey && typeof firstRow[k] === 'number'
     );
 
     if (numericKeys.length === 0) {
-      // Fallback: take second key if exists
       const secondKey = Object.keys(firstRow)[1];
       if (secondKey) numericKeys.push(secondKey);
     }
@@ -173,19 +185,19 @@ export const DynamicAiChart: React.FC<DynamicAiChartProps> = ({
       {/* Header Bar */}
       <div
         style={{
-          padding: '12px 18px',
+          padding: '8px 14px',
           background: '#f8fafc',
           borderBottom: '1px solid var(--border)',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           flexWrap: 'wrap',
-          gap: 10,
+          gap: 8,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Sparkles style={{ width: 18, height: 18, color: 'var(--accent-primary)' }} />
-          <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <Sparkles style={{ width: 15, height: 15, color: '#4f46e5' }} />
+          <h4 style={{ margin: 0, fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
             {visualization?.title || 'Visualisation Analytique'}
           </h4>
         </div>
@@ -308,15 +320,15 @@ export const DynamicAiChart: React.FC<DynamicAiChartProps> = ({
         </div>
       </div>
 
-      {/* KPI Cards Row */}
+      {/* KPI Cards Row (Compact for chat) */}
       {kpis && kpis.length > 0 && (
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-            gap: 12,
-            padding: 16,
-            background: 'rgba(248, 250, 252, 0.5)',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))',
+            gap: 8,
+            padding: '10px 14px',
+            background: 'rgba(248, 250, 252, 0.7)',
             borderBottom: '1px solid var(--border)',
           }}
         >
@@ -326,28 +338,32 @@ export const DynamicAiChart: React.FC<DynamicAiChartProps> = ({
               style={{
                 background: '#ffffff',
                 border: '1px solid var(--border)',
-                borderRadius: 10,
-                padding: '12px 16px',
-                boxShadow: 'var(--shadow-sm)',
+                borderLeft: `3px solid ${DEFAULT_PALETTE[idx % DEFAULT_PALETTE.length]}`,
+                borderRadius: 8,
+                padding: '8px 11px',
               }}
             >
               <span
                 style={{
-                  fontSize: 11,
+                  fontSize: 10,
                   fontWeight: 700,
                   textTransform: 'uppercase',
                   color: 'var(--text-muted)',
-                  letterSpacing: '0.4px',
+                  letterSpacing: '0.3px',
+                  display: 'block',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
                 }}
               >
                 {kpi.label}
               </span>
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 4 }}>
-                <span style={{ fontSize: 20, fontWeight: 800, color: 'var(--text-primary)' }}>{kpi.value}</span>
+              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 2 }}>
+                <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>{kpi.value}</span>
                 {kpi.change && (
                   <span
                     style={{
-                      fontSize: 11,
+                      fontSize: 10.5,
                       fontWeight: 700,
                       color: kpi.trend === 'up' ? 'var(--accent-success)' : 'var(--accent-danger)',
                       display: 'flex',
@@ -355,7 +371,7 @@ export const DynamicAiChart: React.FC<DynamicAiChartProps> = ({
                       gap: 2,
                     }}
                   >
-                    <TrendingUp style={{ width: 12, height: 12 }} />
+                    <TrendingUp style={{ width: 11, height: 11 }} />
                     {kpi.change}
                   </span>
                 )}
@@ -365,24 +381,24 @@ export const DynamicAiChart: React.FC<DynamicAiChartProps> = ({
         </div>
       )}
 
-      {/* Main Chart / Table Content Area */}
+      {/* Main Chart / Table Content Area (Compact height to fit nicely inside chat) */}
       {hasData && (
-        <div style={{ padding: 18 }}>
+        <div style={{ padding: '12px 14px' }}>
           {/* BAR CHART VIEW */}
           {selectedView === 'BAR' && (
-            <div style={{ width: '100%', height: 340, minHeight: 340 }}>
-              <ResponsiveContainer width="100%" height={340}>
-                <BarChart data={processedData} margin={{ top: 15, right: 25, left: 10, bottom: 35 }}>
+            <div style={{ width: '100%', height: 215, minHeight: 215 }}>
+              <ResponsiveContainer width="100%" height={215}>
+                <BarChart data={processedData} margin={{ top: 8, right: 16, left: 0, bottom: 26 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                   <XAxis
                     dataKey={xAxisKey}
-                    tick={{ fill: '#475569', fontSize: 11 }}
+                    tick={{ fill: '#475569', fontSize: 10.5 }}
                     stroke="#cbd5e1"
                     angle={-15}
                     textAnchor="end"
                     interval={0}
                   />
-                  <YAxis tick={{ fill: '#475569', fontSize: 11 }} stroke="#cbd5e1" />
+                  <YAxis tick={{ fill: '#475569', fontSize: 10.5 }} stroke="#cbd5e1" width={54} />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: '#ffffff',
@@ -397,16 +413,24 @@ export const DynamicAiChart: React.FC<DynamicAiChartProps> = ({
                       name,
                     ]}
                   />
-                  <Legend wrapperStyle={{ fontSize: 12, paddingTop: 10 }} />
+                  {series.length > 1 && <Legend wrapperStyle={{ fontSize: 11, paddingTop: 4 }} />}
                   {series.map((s, idx) => (
                     <Bar
                       key={s.key}
                       dataKey={s.key}
                       name={s.label}
                       fill={s.color || DEFAULT_PALETTE[idx % DEFAULT_PALETTE.length]}
-                      radius={[6, 6, 0, 0]}
-                      maxBarSize={48}
-                    />
+                      radius={[5, 5, 0, 0]}
+                      maxBarSize={42}
+                    >
+                      {series.length === 1 &&
+                        processedData.map((_, barIdx) => (
+                          <Cell
+                            key={`bar-${barIdx}`}
+                            fill={DEFAULT_PALETTE[barIdx % DEFAULT_PALETTE.length]}
+                          />
+                        ))}
+                    </Bar>
                   ))}
                 </BarChart>
               </ResponsiveContainer>
@@ -415,18 +439,18 @@ export const DynamicAiChart: React.FC<DynamicAiChartProps> = ({
 
           {/* LINE CHART VIEW */}
           {selectedView === 'LINE' && (
-            <div style={{ width: '100%', height: 340, minHeight: 340 }}>
-              <ResponsiveContainer width="100%" height={340}>
-                <LineChart data={processedData} margin={{ top: 15, right: 25, left: 10, bottom: 35 }}>
+            <div style={{ width: '100%', height: 215, minHeight: 215 }}>
+              <ResponsiveContainer width="100%" height={215}>
+                <LineChart data={processedData} margin={{ top: 8, right: 16, left: 0, bottom: 26 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                   <XAxis
                     dataKey={xAxisKey}
-                    tick={{ fill: '#475569', fontSize: 11 }}
+                    tick={{ fill: '#475569', fontSize: 10.5 }}
                     stroke="#cbd5e1"
                     angle={-15}
                     textAnchor="end"
                   />
-                  <YAxis tick={{ fill: '#475569', fontSize: 11 }} stroke="#cbd5e1" />
+                  <YAxis tick={{ fill: '#475569', fontSize: 10.5 }} stroke="#cbd5e1" width={54} />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: '#ffffff',
@@ -437,7 +461,7 @@ export const DynamicAiChart: React.FC<DynamicAiChartProps> = ({
                       color: '#0f172a',
                     }}
                   />
-                  <Legend wrapperStyle={{ fontSize: 12, paddingTop: 10 }} />
+                  {series.length > 1 && <Legend wrapperStyle={{ fontSize: 11, paddingTop: 4 }} />}
                   {series.map((s, idx) => (
                     <Line
                       key={s.key}
@@ -445,9 +469,9 @@ export const DynamicAiChart: React.FC<DynamicAiChartProps> = ({
                       dataKey={s.key}
                       name={s.label}
                       stroke={s.color || DEFAULT_PALETTE[idx % DEFAULT_PALETTE.length]}
-                      strokeWidth={3}
-                      dot={{ r: 4, fill: '#ffffff', strokeWidth: 2 }}
-                      activeDot={{ r: 7 }}
+                      strokeWidth={2.5}
+                      dot={{ r: 3.5, fill: '#ffffff', strokeWidth: 2 }}
+                      activeDot={{ r: 6 }}
                     />
                   ))}
                 </LineChart>
@@ -457,8 +481,8 @@ export const DynamicAiChart: React.FC<DynamicAiChartProps> = ({
 
           {/* PIE CHART VIEW */}
           {selectedView === 'PIE' && (
-            <div style={{ width: '100%', height: 340, minHeight: 340 }}>
-              <ResponsiveContainer width="100%" height={340}>
+            <div style={{ width: '100%', height: 215, minHeight: 215 }}>
+              <ResponsiveContainer width="100%" height={215}>
                 <PieChart>
                   <Tooltip
                     contentStyle={{
@@ -473,19 +497,16 @@ export const DynamicAiChart: React.FC<DynamicAiChartProps> = ({
                       name,
                     ]}
                   />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} iconSize={8} />
                   <Pie
                     data={processedData}
                     dataKey={series[0]?.key || Object.keys(processedData[0])[1]}
                     nameKey={xAxisKey}
                     cx="50%"
-                    cy="50%"
-                    outerRadius={110}
-                    innerRadius={50}
+                    cy="48%"
+                    outerRadius={72}
+                    innerRadius={34}
                     paddingAngle={3}
-                    label={({ name, percent }: { name?: string; percent?: number }) =>
-                      `${name || ''}: ${(Number(percent || 0) * 100).toFixed(0)}%`
-                    }
                   >
                     {processedData.map((_, index) => (
                       <Cell key={`cell-${index}`} fill={DEFAULT_PALETTE[index % DEFAULT_PALETTE.length]} />

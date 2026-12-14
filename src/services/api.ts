@@ -27,12 +27,22 @@ export const api = {
   getProfile: () => request('/auth/profile'),
 
   // Dashboard
-  getDashboard: () => request('/dashboard'),
-  getKpis: () => request('/dashboard/kpis'),
+  getDashboard: (source?: string) =>
+    request(`/dashboard${source && source !== 'all' ? '?source=' + encodeURIComponent(source) : ''}`),
+  getKpis: (source?: string) =>
+    request(`/dashboard/kpis${source && source !== 'all' ? '?source=' + encodeURIComponent(source) : ''}`),
   getTopProducts: (params?: string) => request(`/dashboard/top-products${params ? '?' + params : ''}`),
-  getSalesByPeriod: (period?: string) => request(`/dashboard/sales-by-period${period ? '?period=' + period : ''}`),
-  getSalesByCategory: () => request('/dashboard/sales-by-category'),
-  getExecutiveAiSummary: () => request('/dashboard/ai-summary'),
+  getSalesByPeriod: (period?: string, source?: string) => {
+    const p = new URLSearchParams();
+    if (period) p.set('period', period);
+    if (source && source !== 'all') p.set('source', source);
+    const qs = p.toString();
+    return request(`/dashboard/sales-by-period${qs ? '?' + qs : ''}`);
+  },
+  getSalesByCategory: (source?: string) =>
+    request(`/dashboard/sales-by-category${source && source !== 'all' ? '?source=' + encodeURIComponent(source) : ''}`),
+  getExecutiveAiSummary: (source?: string) =>
+    request(`/dashboard/ai-summary${source && source !== 'all' ? '?source=' + encodeURIComponent(source) : ''}`),
 
   // Products
   getProducts: (params?: string) => request(`/products${params ? '?' + params : ''}`),
@@ -71,15 +81,19 @@ export const api = {
   getRevenueTrend: (days?: number) => request(`/sales/trend${days ? '?days=' + days : ''}`),
 
   // AI & Demand Sensing
-  askAi: (question: string, history?: any[]) =>
-    request('/ai/ask', { method: 'POST', body: JSON.stringify({ question, history }) }),
+  askAi: (question: string, history?: any[], source?: string) =>
+    request('/ai/ask', {
+      method: 'POST',
+      body: JSON.stringify({ question, history, ...(source ? { source } : {}) }),
+    }),
   askAiAnalytics: (question: string, history?: any[]) =>
     request('/ai/analytics', { method: 'POST', body: JSON.stringify({ question, history }) }),
   getAiQueryLogs: (take?: number) =>
     request(`/ai/analytics/logs${take ? '?take=' + take : ''}`),
   getAiHistory: () => request('/ai/history'),
   clearAiHistory: () => request('/ai/history', { method: 'DELETE' }),
-  getDemandSensing: () => request('/ai/demand-sensing'),
+  getDemandSensing: (source?: string) =>
+    request(`/ai/demand-sensing${source && source !== 'all' ? '?source=' + encodeURIComponent(source) : ''}`),
   draftRestockEmail: (data: { productId: number; quantity: number; supplierId?: number; notes?: string }) =>
     request('/ai/copilot/draft-restock-email', { method: 'POST', body: JSON.stringify(data) }),
   applyRestock: (data: { productId: number; quantity: number; reason?: string }) =>
@@ -116,6 +130,7 @@ export const api = {
   registerCompany: (data: any) => request('/companies/register', { method: 'POST', body: JSON.stringify(data) }),
 
   // Database Connections (Azure, Local, Cloud)
+  getAnalyticsSources: () => request('/database-connections/sources'),
   getDatabaseConnections: () => request('/database-connections'),
   getDatabaseConnection: (id: number) => request(`/database-connections/${id}`),
   createDatabaseConnection: (data: any) => request('/database-connections', { method: 'POST', body: JSON.stringify(data) }),
@@ -123,6 +138,10 @@ export const api = {
   deleteDatabaseConnection: (id: number) => request(`/database-connections/${id}`, { method: 'DELETE' }),
   testDatabaseConnection: (data: any) => request('/database-connections/test', { method: 'POST', body: JSON.stringify(data) }),
   syncDatabaseSchema: (id: number) => request(`/database-connections/${id}/sync`, { method: 'POST' }),
+  getDatabaseTables: (id: number) => request(`/database-connections/${id}/tables`),
+  previewDatabaseTable: (id: number, tableName: string, limit = 50) =>
+    request(`/database-connections/${id}/tables/${encodeURIComponent(tableName)}/preview?limit=${limit}`),
+  importDatabaseData: (id: number) => request(`/database-connections/${id}/import`, { method: 'POST' }),
 
   // Company Team Chat
   getCompanyChatMessages: () => request('/company-chat'),
